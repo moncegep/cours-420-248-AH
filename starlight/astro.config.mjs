@@ -47,7 +47,17 @@ export default defineConfig({
                             { label: "Développement coté client", slug: 'cours/08-dev-frontend' },
                             { label: "Introduction à Vue.js", slug: 'cours/10-vue-intro' },
                             { label: "Structurer une application Vue.js", slug: 'cours/11-vue-composant' },
-                            // { label: "Navigation et formulaires avec Vue.js", slug: 'cours/12-vue-nav-form' },
+                            { label: "Navigation et formulaires avec Vue.js", slug: 'cours/12-vue-nav-form' },
+                            // { label: "Révision", slug: 'cours/09-revision' },
+                            // { label: 'MVC', slug: 'cours/10-mvc' },
+                            // { label: 'MVC', slug: 'cours/10-mvc' },
+                        ] 
+                    },
+                    { 
+                        label: 'Authentification & Autorisation', 
+                        items: [
+                            { label: "Authentification", slug: 'cours/13-authentification' },
+                            // { label: "Autorisation", slug: 'cours/14-autorisation' },
                             // { label: "Révision", slug: 'cours/09-revision' },
                             // { label: 'MVC', slug: 'cours/10-mvc' },
                             // { label: 'MVC', slug: 'cours/10-mvc' },
@@ -69,8 +79,9 @@ export default defineConfig({
             {
                 label: 'Travaux',
                 items: [
-                    { label: "01. Outil Dex", slug: 'tps/01-outil-dex' },
-                    { label: "02. Application Dex", slug: 'tps/02-app-dex' },
+                    { label: "TP1 - Outil Dex", slug: 'tps/01-outil-dex' },
+                    { label: "TP2 - Application Dex", slug: 'tps/02-app-dex' },
+                    { label: "Projet intégrateur", slug: 'tps/projet-integrateur' },
                 ]
             },
             {

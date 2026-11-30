@@ -1,0 +1,55 @@
+import { Router } from 'express';
+import { trouverLocal } from '../donnees/locaux.js';
+import { BLOCS, reservations, nouvelId } from '../donnees/reservations.js';
+import { authentifier } from '../middleware/authentifier.js';
+
+const router = Router();
+
+// Vérifie une demande de réservation ; rend les anomalies par champ, vide si tout va bien.
+function valider(donnees) {
+  const erreurs = {};
+
+  if (!trouverLocal(donnees.local)) {
+    erreurs.local = "Ce local n'existe pas.";
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(donnees.date ?? '') || Number.isNaN(Date.parse(donnees.date))) {
+    erreurs.date = 'La date doit avoir la forme AAAA-MM-JJ.';
+  }
+  if (!BLOCS.includes(donnees.bloc)) {
+    erreurs.bloc = `Le bloc doit être l'un de : ${BLOCS.join(', ')}.`;
+  }
+
+  return erreurs;
+}
+
+// GET /api/reservations : mes réservations
+router.get('/', authentifier, (req, res) => {
+  res.json(reservations.filter((r) => r.matricule === req.utilisateur.matricule));
+});
+
+// POST /api/reservations : réserver un local
+router.post('/', authentifier, (req, res) => {
+  const corps = req.body ?? {};
+
+  // 1. Qui fait la demande ? Le middleware a déjà répondu : req.utilisateur.
+
+  // 2. La demande est-elle correcte ?
+  const erreurs = valider(corps);
+  if (Object.keys(erreurs).length > 0) {
+    return res.status(422).json({ erreurs });
+  }
+
+  // 3. Le local est-il libre ?
+  const { local, date, bloc } = corps;
+  const occupe = reservations.some((r) => r.local === local && r.date === date && r.bloc === bloc);
+  if (occupe) {
+    return res.status(409).json({ erreur: 'Ce local est déjà réservé pour ce bloc.' });
+  }
+
+  const reservation = { id: nouvelId(), local, date, bloc, matricule: req.utilisateur.matricule };
+  reservations.push(reservation);
+
+  res.status(201).location(`/api/reservations/${reservation.id}`).json(reservation);
+});
+
+export default router;

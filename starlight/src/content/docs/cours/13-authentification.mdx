@@ -1,0 +1,861 @@
+---
+title: "Authentification, sessions et JWT"
+description: "Reconnaître le client d'une API Express, du matricule et du mot de passe aux sessions, aux jetons opaques et aux JWT, dans un système de réservation de locaux."
+sidebar:
+  order: 18
+---
+
+import Aside from '../../../components/Aside.astro';
+import MarginNote from '../../../components/MarginNote.astro';
+import Highlight from '../../../components/Highlight.astro';
+import Checkpoint from '../../../components/Checkpoint.astro';
+import Quiz from '../../../components/react/Quiz.jsx';
+import FluxSequence from '../../../components/react/FluxSequence.jsx';
+import DemoDeviner from '../../../components/vue/DemoDeviner.vue';
+import DemoSession from '../../../components/vue/DemoSession.vue';
+import DemoJwt from '../../../components/vue/DemoJwt.vue';
+
+Jusqu'ici, on construisait les API sans trop se soucier de qui (ou quel client) fait la requête. 
+Dans ce chapitre on s'intéresse justement à la question de savoir **qui** fait une demande et comment 
+la reconnaître d'une requête à l'autre.
+
+Nous partirons d'un contrôle très simple, en observerons les limites, puis l'améliorerons étape par étape jusqu'aux JWT. 
+La question des **permissions**, c'est-à-dire ce qu'une personne reconnue a le droit de faire, sera développée dans la page suivante.
+
+## Authentifier et autoriser
+
+<Aside type="definition" title="Authentification">
+L'**authentification** consiste à vérifier l'identité de celui qui fait une demande : une personne, un groupe ou un programme. Elle répond à la question « qui es-tu ? ».
+</Aside>
+
+<Aside type="definition" title="Autorisation">
+L'**autorisation** consiste à décider si celui qu'on a reconnu a le droit de faire ce qu'il demande. Elle répond à la question « as-tu le droit de faire cela ? ».
+</Aside>
+
+Au collège, la carte étudiante montrée à l'entrée de la bibliothèque authentifie : elle établit qui l'on est. 
+Elle ne dit pas si l'on peut entrer dans le laboratoire de chimie, ou dans la salle des serveurs : 
+c'est une autre décision, qui dépend de qui l'on est et du lieu visé.
+
+| | Authentification | Autorisation |
+| --- | --- | --- |
+| Question | Qui es-tu ? | As-tu le droit de faire cela ? |
+| Porte sur | l'identité de celui qui demande | une action, sur une ressource |
+| Vient | en premier | ensuite : on autorise quelqu'un qu'on a reconnu |
+| En cas d'échec | statut **401** : « je ne sais pas qui tu es » | statut **403** : « tu n'as pas le droit de faire cette action » |
+
+Les deux se suivent, sans se confondre. 
+- Une ressource publique ne demande ni l'une ni l'autre. 
+- Une ressource réservée aux personnes connectées demande seulement l'authentification. 
+- Une ressource réservée à certaines personnes demande les deux.
+
+## Exemple fil rouge : réserver un local
+
+Le collège veut créer une API pour faciliter la réservation de ses locaux : salles d'étude, classes et laboratoires. 
+
+Le code est organisée comme suit, avec un routeur par ressource et des données en mémoire.
+
+```text
+locaux-api/
+├── package.json
+└── src/
+    ├── serveur.js              démarre le serveur sur le port 3000
+    ├── app.js                  configure l'application et branche les routeurs
+    ├── donnees/
+    │   ├── membres.js          le registre des membres du collège
+    │   ├── locaux.js           les locaux qu'on peut réserver
+    │   └── reservations.js     les réservations
+    └── routes/
+        ├── locaux.js           GET /api/locaux, GET /api/locaux/:id
+        └── reservations.js     POST /api/reservations
+```
+
+#### Les données
+
+##### Fichier `src/donnees/membres.js` (extrait)
+
+```js
+// C'est le collège qui attribue les matricules : personne ne choisit le sien.
+export const membres = [
+  { matricule: '2254871', nom: 'Ana Tremblay',   dateNaissance: '2006-03-14', role: 'etudiant',     actif: true },
+  { matricule: '2198456', nom: 'Léo Gagnon',     dateNaissance: '2004-07-29', role: 'etudiant',     actif: false },
+  { matricule: '0045120', nom: 'Sophie Nguyen',  dateNaissance: '1984-01-20', role: 'enseignant',   actif: true },
+  { matricule: '0012877', nom: 'Marc Bouchard',  dateNaissance: '1979-09-05', role: 'gestionnaire', actif: true },
+];
+```
+
+##### Fichier `src/donnees/locaux.js` (extrait)
+
+```js
+export const locaux = [
+  { id: 'B-1205', nom: "Salle d'étude B-1205",            type: 'etude',       capacite: 6 },
+  { id: 'A-2410', nom: 'Classe A-2410',                   type: 'classe',      capacite: 36 },
+  { id: 'C-3120', nom: 'Laboratoire informatique C-3120', type: 'laboratoire', capacite: 28 },
+];
+```
+
+##### Fichier `src/donnees/reservations.js` (extrait)
+```js
+// Une réservation occupe un local pendant un bloc de deux heures, un jour donné.
+export const BLOCS = ['08:00', '10:00', '13:00', '15:00'];
+
+export const reservations = [
+  { id: 1, local: 'B-1205', date: '2026-11-23', bloc: '10:00', matricule: '2254871' },
+];
+```
+
+#### Accès aux données
+
+La liste des locaux est publique; n'importe qui peut y accéder.
+
+Pour l'instant, nous nous concentrons sur **`POST /api/reservations`** : comment reconnaître la personne qui réserve ?  
+Cette route sera renforcée version après version. 
+
+> Le projet fourni contient un dossier par étape, pour les suivre ou les comparer.
+
+## Avec quoi authentifier
+
+Authentifier, c'est comparer ce que le client présente à ce que le système connaît. Il faut donc une information qui remplit deux conditions :
+
+- elle est **connue** du système, qui peut la vérifier : ici, le registre des membres ;
+- elle est **contrôlée** : on sait qui est censé la détenir, et l'on peut limiter sa circulation.
+
+<Aside type="definition" title="Identifiant">
+Un **identifiant** est une information qui désigne une personne, un groupe ou un programme auprès d'un système : un matricule, un courriel, un numéro de carte, une clé. Présenter un identifiant, c'est affirmer « je suis celui-ci ».
+</Aside>
+
+### Un identifiant peut suffire
+
+Une première tentative consiste à n'exiger qu'un identifiant. On trouve aussi des systèmes où la possession d'une valeur suffit à donner accès :
+
+- un **lien de partage** : « toute personne qui dispose du lien peut consulter le document » ;
+- un **numéro de carte** de bibliothèque, tapé à une borne de prêt ;
+- un **code de photocopieur**, propre à chaque département ;
+- une **clé d'API**, qu'un programme joint à chacune de ses requêtes.
+
+Dans ces exemples, connaître une valeur peut suffire à être accepté, sans toujours identifier la personne qui l'utilise. 
+**Un matricule désigne une personne sans prouver qu'elle fait réellement la demande.** 
+
+Commençons malgré tout par cette version volontairement fragile : la demande contient un matricule, et le serveur vérifie qu'il figure au registre.
+
+#### Fichier `src/routes/reservations.js` (version 1) : le matricule seul
+
+```js
+// Qui fait la demande ? Rend le membre, ou null si on ne le reconnaît pas.
+function identifier(corps) {
+  const membre = trouverMembre(corps.matricule);
+  return membre ?? null;
+}
+
+// POST /api/reservations : réserver un local
+router.post('/', (req, res) => {
+  const corps = req.body ?? {};
+
+  // 1. Qui fait la demande ?
+  const membre = identifier(corps);
+  if (!membre) {
+    return res.status(401).json({ erreur: 'Matricule inconnu.' });
+  }
+
+  // 2. La demande est-elle correcte ?
+  const erreurs = valider(corps);
+  if (Object.keys(erreurs).length > 0) {
+    return res.status(422).json({ erreurs });
+  }
+
+  // 3. Le local est-il libre ?
+  const { local, date, bloc } = corps;
+  const occupe = reservations.some((r) => r.local === local && r.date === date && r.bloc === bloc);
+  if (occupe) {
+    return res.status(409).json({ erreur: 'Ce local est déjà réservé pour ce bloc.' });
+  }
+
+  const reservation = { id: nouvelId(), local, date, bloc, matricule: membre.matricule };
+  reservations.push(reservation);
+
+  res.status(201).location(`/api/reservations/${reservation.id}`).json(reservation);
+});
+```
+
+#### Testons la route
+
+```bash
+curl -i -X POST http://localhost:3000/api/reservations \
+  -H "Content-Type: application/json" \
+  -d '{"matricule": "2254871", "local": "B-1205", "date": "2026-11-24", "bloc": "10:00"}'
+```
+
+La réservation est enregistrée au nom d'Ana. C'est un premier contrôle : une demande sans matricule reconnu reçoit un 401.  
+Cependant cette solution est fragile, parce que l'information est **connue sans être contrôlée**. 
+Un matricule figure sur la carte étudiante, dans des courriels, sur des listes de classe : beaucoup de gens connaissent celui d'Ana, et peuvent réserver en son nom.
+
+### Plusieurs identifiants
+
+Une première façon de resserrer le contrôle consiste à exiger plusieurs informations à la fois. Là encore, la pratique est courante : un numéro de réservation **et** un nom de famille pour retrouver un billet d'avion, un numéro de dossier **et** une date de naissance pour consulter un résultat.
+
+#### Fichier `src/routes/reservations.js` (version 2) : le matricule et la date de naissance
+
+```js
+function identifier(corps) {
+  const membre = trouverMembre(corps.matricule);
+  if (!membre || membre.dateNaissance !== corps.dateNaissance) {
+    return null;
+  }
+  return membre;
+}
+```
+
+#### Modification dans la route
+```js
+if (!membre) {
+  return res.status(401).json({ erreur: 'Matricule ou date de naissance invalide.' });
+}
+```
+
+Il faut maintenant connaître deux informations sur Ana, ce qui écarte les curieux. Le message d'erreur ne précise pas laquelle des deux est fausse : il n'aide pas à deviner.
+
+<Checkpoint question="La date de naissance est-elle une information « connue et contrôlée » ?">
+Connue, oui : le collège l'a au dossier. Contrôlée, assez peu : les proches d'Ana la connaissent, et elle apparaît souvent sur les réseaux sociaux. De plus, elle ne change jamais : une fois divulguée, on ne peut pas la remplacer. Combiner des identifiants aide, mais seulement s'ils ne sont pas connus des mêmes personnes.
+</Checkpoint>
+
+## Ajouter du contrôle sur l'identifiant
+
+Un identifiant vaut ce que vaut le contrôle qu'on exerce sur lui. Trois leviers permettent de le renforcer : le rendre difficile à reproduire, contrôler qui peut en posséder un, et lui adjoindre un code que seul son détenteur connaît.
+
+### Limiter la reproductibilité et les tentatives
+
+<Aside type="definition" title="Attaque par force brute">
+Une **attaque par force brute** consiste à essayer systématiquement des valeurs, jusqu'à tomber sur la bonne. Un programme peut en essayer des milliers par seconde.
+</Aside>
+
+Un matricule de sept chiffres se devine, et une date de naissance encore plus : pour une personne d'une vingtaine d'années, quelques milliers de dates sont plausibles. Deux choses déterminent le temps qu'il faut pour deviner : le nombre de valeurs possibles, et le rythme auquel on peut les essayer.
+
+<DemoDeviner client:visible />
+
+On peut donc agir de deux façons.
+
+**Rendre l'identifiant difficile à reproduire.** Un identifiant long, tiré au hasard, ne se devine pas et ne se déduit pas d'un autre. Des matricules attribués à la suite, eux, se déduisent : si `2254871` existe, `2254872` existe sans doute aussi. C'est ce qui protège un lien de partage : son adresse contient une longue suite de caractères aléatoires.
+
+**Limiter le nombre de tentatives.** Quand l'identifiant ne peut pas être allongé, comme une date de naissance, on limite le rythme des essais. Le module suivant compte les essais ratés pour chaque matricule, et le bloque un moment après le cinquième.
+
+```js
+// src/tentatives.js
+// Limite le nombre d'essais ratés pour un même matricule.
+// Après MAX_ECHECS échecs, le matricule est bloqué pendant DUREE_BLOCAGE.
+
+const MAX_ECHECS = 5;
+const DUREE_BLOCAGE = 15 * 60 * 1000;   // 15 minutes, en millisecondes
+
+// matricule → { echecs, bloqueJusqua }
+const suivi = new Map();
+
+/** Le nombre de secondes de blocage restantes pour ce matricule, ou 0 s'il n'est pas bloqué. */
+export function secondesDeBlocage(matricule) {
+  const etat = suivi.get(matricule);
+  if (!etat || !etat.bloqueJusqua) return 0;
+
+  const restant = etat.bloqueJusqua - Date.now();
+  if (restant <= 0) {
+    suivi.delete(matricule);          // le blocage est terminé : on repart de zéro
+    return 0;
+  }
+  return Math.ceil(restant / 1000);
+}
+
+/** Note un essai raté ; bloque le matricule au dernier essai permis. */
+export function noterEchec(matricule) {
+  const etat = suivi.get(matricule) ?? { echecs: 0, bloqueJusqua: null };
+  etat.echecs++;
+  if (etat.echecs >= MAX_ECHECS) {
+    etat.bloqueJusqua = Date.now() + DUREE_BLOCAGE;
+  }
+  suivi.set(matricule, etat);
+}
+
+/** Un essai réussi efface les échecs précédents. */
+export function noterSucces(matricule) {
+  suivi.delete(matricule);
+}
+```
+
+<MarginNote type="rappel" titre="Map">
+Une `Map` associe des clés à des valeurs, comme un objet, avec des méthodes `get`, `set` et `delete`. Elle convient bien quand les clés sont des données reçues, comme ici des matricules.
+</MarginNote>
+
+La route consulte ce module avant même de vérifier l'identité :
+
+#### Fichier `src/routes/reservations.js` (version 3) : les tentatives sont limitées
+```js
+  // 1. Qui fait la demande ? Trop d'essais ratés : on ne vérifie même plus.
+  const cle = String(corps.matricule ?? '');
+  const attente = secondesDeBlocage(cle);
+  if (attente > 0) {
+    return res.status(429).set('Retry-After', String(attente))
+      .json({ erreur: 'Trop de tentatives. Réessayez plus tard.' });
+  }
+
+  const membre = identifier(corps);
+  if (!membre) {
+    noterEchec(cle);
+    return res.status(401).json({ erreur: 'Matricule ou date de naissance invalide.' });
+  }
+  noterSucces(cle);
+```
+
+Le statut **429** (*Too Many Requests*) signale un trop grand nombre de requêtes ; l'en-tête `Retry-After` indique dans combien de secondes réessayer. Avec cinq essais par quart d'heure, parcourir quelques milliers de dates prendrait des jours, au lieu de quelques secondes.
+
+<Aside type="attention" title="Un blocage peut se retourner contre la personne">
+Bloquer un matricule après cinq échecs permet aussi à un plaisantin de bloquer le compte d'Ana, en se trompant exprès cinq fois. Les systèmes réels combinent souvent plusieurs mesures : une limite par adresse IP, des délais qui s'allongent à chaque échec, une vérification de type CAPTCHA. Des bibliothèques comme `express-rate-limit` en fournissent une partie.
+</Aside>
+
+### Contrôler qui peut posséder l'identifiant
+
+Le deuxième levier porte sur l'attribution. Un identifiant est mieux contrôlé quand on ne l'obtient pas librement :
+
+- il est **émis par l'organisation**, plutôt que choisi : le collège attribue les matricules, et lui seul ;
+- il est **réservé à un groupe** : une inscription qui exige un code d'invitation, ou un courriel du collège, n'est ouverte qu'aux personnes qui en ont reçu un ;
+- il peut être **retiré** : quand une personne quitte le collège, son matricule cesse d'ouvrir des portes.
+
+Le registre porte déjà cette information, avec le champ `actif`. Il suffit d'en tenir compte :
+
+```js
+// src/routes/reservations.js, version 3 (suite)
+
+function identifier(corps) {
+  const membre = trouverMembre(corps.matricule);
+  // Un matricule désactivé par le collège n'ouvre plus rien.
+  if (!membre || !membre.actif || membre.dateNaissance !== corps.dateNaissance) {
+    return null;
+  }
+  return membre;
+}
+```
+
+Léo, dont le matricule est désactivé, reçoit désormais un 401, même avec la bonne date de naissance. Le message reste le même que pour un matricule inconnu : il ne révèle pas que le matricule a déjà existé.
+
+### Ajouter un code contrôlé par la personne ou le groupe
+
+Les informations utilisées jusqu'ici ont un défaut commun : d'autres que la personne les connaissent, à commencer par le collège. Le troisième levier ajoute à l'identifiant un **code secret**, que seul son détenteur légitime connaît.
+
+- Le code peut appartenir à un **groupe** : le mot de passe du Wi-Fi d'un département, le code de la porte d'un local de club. Tous les membres le partagent. Il est simple à gérer, mais on ne sait pas lequel des membres agit, et le changer oblige à prévenir tout le monde.
+- Le code peut appartenir à une **personne** : c'est le **mot de passe**. Associé à un identifiant, il établit qu'une demande vient bien de cette personne, puisqu'elle seule le connaît.
+
+<Highlight couleur="ambre">L'identifiant dit qui l'on prétend être ; le mot de passe le prouve, tant qu'il reste secret.</Highlight>
+
+**Conserver un mot de passe.** Le serveur doit pouvoir vérifier un mot de passe, sans pour autant le conserver tel quel. Une base de données finit parfois par fuir ; si elle contient les mots de passe en clair, chaque compte est compromis, ici et sur tous les sites où la personne a réutilisé le même.
+
+<Aside type="definition" title="Hachage">
+Une **fonction de hachage** transforme un texte en une **empreinte** de longueur fixe, de façon irréversible : on ne peut pas retrouver le texte à partir de l'empreinte. Le même texte donne toujours la même empreinte. Pour vérifier un mot de passe, on hache celui qui est présenté, et l'on compare les empreintes.
+</Aside>
+
+Toutes les fonctions de hachage ne conviennent pas aux mots de passe. On utilise une fonction conçue pour cet usage, comme **bcrypt**, qui a deux propriétés :
+
+- elle est **lente à dessein**. Vérifier un mot de passe prend une fraction de seconde, ce qui ne gêne personne ; essayer des milliards de mots de passe sur une base volée devient très long. Un paramètre, le **coût**, règle cette lenteur ;
+- elle ajoute un **sel**, une valeur aléatoire propre à chaque mot de passe, conservée avec l'empreinte. Deux personnes qui ont le même mot de passe ont ainsi des empreintes différentes, et un attaquant ne peut pas préparer d'avance une table d'empreintes.
+
+Une empreinte bcrypt contient tout ce qu'il faut pour la vérifier :
+
+```text
+$2b$12$RPnAQ.KQfkb8Vniaalz5C.CapUtNuV/LfHS83cvUiFfc78w9Fpi.W
+```
+
+| Partie | Dans l'exemple | Rôle |
+| --- | --- | --- |
+| Version | `2b` | la variante de l'algorithme |
+| Coût | `12` | la lenteur du calcul : chaque unité de plus double le temps |
+| Sel | les 22 caractères suivants | la valeur aléatoire propre à ce mot de passe |
+| Empreinte | les 31 derniers caractères | le résultat du hachage |
+
+On installe `bcryptjs`, une version de bcrypt écrite en JavaScript, qui s'installe sans compilation :
+
+```bash
+npm install bcryptjs
+```
+
+```js
+// src/motsDePasse.js
+import bcrypt from 'bcryptjs';
+import { trouverMembre } from './donnees/membres.js';
+import { trouverCompte } from './donnees/comptes.js';
+
+// Le coût du hachage : chaque unité de plus double le temps de calcul.
+const COUT = 12;
+
+/** Transforme un mot de passe en une empreinte qu'on peut conserver. */
+export function hacher(motDePasse) {
+  return bcrypt.hash(motDePasse, COUT);
+}
+
+/**
+ * Vérifie un matricule et son mot de passe.
+ * Rend le membre, ou null si quoi que ce soit ne concorde pas.
+ */
+export async function verifierIdentifiants(matricule, motDePasse) {
+  const membre = trouverMembre(matricule);
+  const compte = trouverCompte(matricule);
+  if (!membre || !membre.actif || !compte || typeof motDePasse !== 'string') {
+    return null;
+  }
+
+  // bcrypt hache le mot de passe reçu de la même façon, puis compare les empreintes.
+  const correct = await bcrypt.compare(motDePasse, compte.motDePasseHache);
+  return correct ? membre : null;
+}
+```
+
+Les comptes forment une nouvelle donnée : un matricule, et l'empreinte de son mot de passe.
+
+```js
+// src/donnees/comptes.js (extrait)
+export const comptes = [
+  { matricule: '2254871', motDePasseHache: '$2b$12$RPnAQ.KQfkb8Vniaalz5C.CapUtNuV/LfHS83cvUiFfc78w9Fpi.W' },
+];
+```
+
+**Choisir son mot de passe.** Une nouvelle route, `POST /api/comptes`, permet à un membre de créer son compte. Dans cette version simplifiée, le membre présente son matricule et sa date de naissance, et les tentatives sont limitées. Ces informations ne servent qu'à l'inscription, pour lui permettre de choisir un secret. Dans une application réelle, l'activation du compte demanderait une preuve mieux contrôlée, par exemple un code d'activation remis par le collège.
+
+```js
+// src/routes/comptes.js (extrait)
+
+// Vérifie un mot de passe choisi ; rend un message d'erreur, ou null.
+function validerMotDePasse(motDePasse) {
+  if (typeof motDePasse !== 'string' || motDePasse.length < 8) {
+    return 'Le mot de passe doit compter au moins 8 caractères.';
+  }
+  // bcrypt ne tient compte que des 72 premiers octets.
+  if (Buffer.byteLength(motDePasse) > 72) {
+    return 'Le mot de passe est trop long.';
+  }
+  return null;
+}
+
+// POST /api/comptes : créer son compte, c'est-à-dire choisir son mot de passe
+router.post('/', async (req, res) => {
+  const { matricule, dateNaissance, motDePasse } = req.body ?? {};
+
+  // 1. Limite les tentatives comme dans la version précédente.
+  const cle = String(matricule ?? '');
+  const attente = secondesDeBlocage(cle);
+  if (attente > 0) {
+    return res.status(429).set('Retry-After', String(attente))
+      .json({ erreur: 'Trop de tentatives. Réessayez plus tard.' });
+  }
+
+  // 2. Seul un membre actif peut créer un compte en présentant ses informations.
+  const membre = trouverMembre(matricule);
+  if (!membre || !membre.actif || membre.dateNaissance !== dateNaissance) {
+    noterEchec(cle);
+    return res.status(401).json({ erreur: 'Matricule ou date de naissance invalide.' });
+  }
+  noterSucces(cle);
+
+  // 3. Un seul compte par membre
+  if (trouverCompte(matricule)) {
+    return res.status(409).json({ erreur: 'Ce membre a déjà un compte.' });
+  }
+
+  // 4. Le mot de passe choisi est-il acceptable ?
+  const probleme = validerMotDePasse(motDePasse);
+  if (probleme) {
+    return res.status(422).json({ erreurs: { motDePasse: probleme } });
+  }
+
+  // 5. On ne conserve que l'empreinte du mot de passe.
+  comptes.push({ matricule, motDePasseHache: await hacher(motDePasse) });
+
+  res.status(201).json({ matricule: membre.matricule, nom: membre.nom });
+});
+```
+
+<MarginNote type="astuce" titre="Une route asynchrone">
+Hacher prend du temps : `bcrypt.hash` et `bcrypt.compare` rendent des promesses, d'où `async` et `await`. Avec Express 5, une erreur levée dans une route `async` est transmise au gestionnaire d'erreurs, sans `try … catch`.
+</MarginNote>
+
+<MarginNote type="plusloin" titre="Un bon mot de passe">
+Plusieurs recommandations actuelles privilégient la longueur plutôt que les règles de composition : une phrase de quatre mots résiste mieux qu'un mot court truffé de symboles, et se retient mieux.
+</MarginNote>
+
+La réponse ne contient jamais l'empreinte : elle n'a aucune raison de quitter le serveur.
+
+**Réserver avec son mot de passe.** La route des réservations vérifie maintenant le matricule et le mot de passe :
+
+#### Fichier `src/routes/reservations.js` (version 4) : le matricule et le mot de passe
+
+```js
+router.post('/', async (req, res) => {
+  const corps = req.body ?? {};
+
+  // 1. Qui fait la demande ? On limite les tentatives comme dans la version 3.
+  const cle = String(corps.matricule ?? '');
+  const attente = secondesDeBlocage(cle);
+  if (attente > 0) {
+    return res.status(429).set('Retry-After', String(attente))
+      .json({ erreur: 'Trop de tentatives. Réessayez plus tard.' });
+  }
+  const membre = await verifierIdentifiants(corps.matricule, corps.motDePasse);
+  if (!membre) {
+    noterEchec(cle);
+    return res.status(401).json({ erreur: 'Matricule ou mot de passe invalide.' });
+  }
+  noterSucces(cle);
+
+  // 2 et 3 : inchangés
+});
+```
+
+```bash
+curl -i -X POST http://localhost:3000/api/reservations \
+  -H "Content-Type: application/json" \
+  -d '{"matricule": "2254871", "motDePasse": "quatre-pommes-vertes", "local": "B-1205", "date": "2026-11-24", "bloc": "10:00"}'
+```
+
+<Aside type="astuce" title="Au-delà du mot de passe">
+On distingue trois familles de preuves, ou **facteurs** : ce que l'on **sait** (un mot de passe), ce que l'on **possède** (un téléphone, une clé de sécurité) et ce que l'on **est** (une empreinte digitale). L'**authentification multifacteur** en exige au moins deux : un mot de passe volé ne suffit alors plus.
+</Aside>
+
+<Checkpoint question="Une base de données fuit : elle contient les empreintes bcrypt des mots de passe. Les comptes sont-ils en sécurité ?">
+Mieux protégés, mais pas à l'abri. On ne peut pas inverser une empreinte, mais on peut essayer des mots de passe courants, les hacher et comparer. La lenteur de bcrypt et le sel rendent ce travail long, et à refaire pour chaque compte. Un mot de passe court ou répandu tombe quand même vite ; un mot de passe long et peu commun résiste. Après une fuite, on demande donc aux personnes de changer leur mot de passe.
+</Checkpoint>
+
+L'identité est maintenant bien établie. Il reste un défaut : le client envoie le mot de passe **à chaque requête**. Il doit donc le garder en mémoire, et le secret voyage sans cesse. Plus il circule, plus il risque d'être intercepté ou de se retrouver dans un journal.
+
+## Contrôler la durée de la session
+
+La solution est connue depuis les pages PHP : on s'authentifie **une fois**, et le serveur se souvient de nous pendant un certain temps.
+
+<Aside type="definition" title="Session">
+Une **session** est la période pendant laquelle un serveur reconnaît un client qui s'est authentifié, sans lui redemander son mot de passe. Elle commence à la connexion, et se termine à la déconnexion ou à son expiration.
+</Aside>
+
+Une session est commode, et c'est justement ce qui la rend sensible : pendant qu'elle dure, celui qui la détient est accepté sans autre preuve. Au collège, le risque est concret : Ana se connecte sur un poste de la bibliothèque, part en cours sans se déconnecter, et la personne suivante trouve sa session ouverte. On contrôle donc sa durée, de trois façons :
+
+| Contrôle | Règle | Ce qu'il limite |
+| --- | --- | --- |
+| Expiration absolue | la session se termine un certain temps après la connexion, quoi qu'il arrive | la durée de vie d'une session volée |
+| Expiration par inactivité | la session se termine après un certain temps sans aucune requête | la session oubliée sur un poste partagé |
+| Déconnexion | la personne met fin elle-même à sa session | le temps pendant lequel la session reste utilisable |
+
+<DemoSession client:visible />
+
+Les durées dépendent de ce que la session protège. À titre indicatif, un site bancaire se ferme souvent après quelques minutes d'inactivité, alors qu'un réseau social peut garder une session ouverte des semaines. Pour les réservations, on retient 30 minutes d'inactivité et 8 heures au plus, soit une journée de cours.
+
+Le module suivant gère les sessions. Chacune est désignée par une longue valeur tirée au hasard, que la prochaine section appellera un jeton.
+
+```js
+// src/sessions.js
+import { randomBytes } from 'node:crypto';
+
+// Une session s'ouvre à la connexion. Elle se termine d'elle-même :
+const DUREE_MAX = 8 * 60 * 60 * 1000;      // 8 heures après la connexion, quoi qu'il arrive
+const INACTIVITE_MAX = 30 * 60 * 1000;     // ou après 30 minutes sans aucune requête
+
+// jeton → { matricule, creeLe, dernierAcces }
+const sessions = new Map();
+
+/** Ouvre une session pour ce membre ; rend le jeton qui la désigne. */
+export function ouvrirSession(matricule) {
+  const jeton = randomBytes(32).toString('hex');   // 64 caractères tirés au hasard
+  const maintenant = Date.now();
+  sessions.set(jeton, { matricule, creeLe: maintenant, dernierAcces: maintenant });
+  return jeton;
+}
+
+/** Rend la session désignée par le jeton, ou null si elle n'existe pas ou a expiré. */
+export function trouverSession(jeton) {
+  const session = sessions.get(jeton);
+  if (!session) return null;
+
+  const maintenant = Date.now();
+  const tropVieille = maintenant - session.creeLe > DUREE_MAX;
+  const inactive = maintenant - session.dernierAcces > INACTIVITE_MAX;
+  if (tropVieille || inactive) {
+    sessions.delete(jeton);
+    return null;
+  }
+
+  session.dernierAcces = maintenant;   // chaque requête repousse l'expiration par inactivité
+  return session;
+}
+
+/** Ferme une session : son jeton ne vaut plus rien. */
+export function fermerSession(jeton) {
+  sessions.delete(jeton);
+}
+```
+
+Le serveur ne garde qu'une date de création et une date de dernier accès : les trois contrôles du tableau en découlent. Il reste à faire voyager la preuve de cette session entre le client et le serveur.
+
+## Les jetons
+
+<Aside type="definition" title="Jeton">
+Un **jeton** (*token*) est un texte que le serveur remet à un client après l'avoir authentifié, et que le client présente ensuite à chaque requête, à la place de ses identifiants. Un jeton **opaque** ne signifie rien par lui-même : c'est une suite de caractères aléatoires, que seul le serveur sait associer à une session.
+</Aside>
+
+Le mot de passe ne voyage plus qu'une fois, à la connexion. Ensuite, c'est le jeton qui circule : s'il est intercepté, il expire, et on peut le révoquer sans changer de mot de passe.
+
+<FluxSequence
+  client:visible
+  titre="Se connecter, puis réserver"
+  acteurs={[
+    { key: 'client', label: 'Client', icone: 'laptop' },
+    { key: 'api', label: 'API', icone: 'server' },
+    { key: 'sessions', label: 'Sessions', icone: 'lock' },
+  ]}
+  etapes={[
+    { de: 0, vers: 1, texte: 'POST /api/connexion', mono: true, note: 'matricule et mot de passe' },
+    { de: 1, vers: 2, texte: 'ouvrirSession(matricule)', mono: true },
+    { de: 1, vers: 0, texte: 'le jeton', statut: 200 },
+    { de: 0, vers: 1, texte: 'POST /api/reservations', mono: true, note: 'Authorization: Bearer <jeton>' },
+    { de: 1, vers: 2, texte: 'trouverSession(jeton)', mono: true, note: 'valide ? expirée ?' },
+    { de: 1, vers: 0, texte: 'la réservation', statut: 201 },
+  ]}
+/>
+
+### Présenter le jeton
+
+Par convention, le client place le jeton dans l'en-tête `Authorization` de chaque requête, précédé du mot `Bearer` :
+
+```http
+POST /api/reservations HTTP/1.1
+Authorization: Bearer 73e4dac6573b778a84a6bb8687816115231ce2293071191584127482ffdc324e
+Content-Type: application/json
+```
+
+*Bearer* signifie « porteur » : quiconque porte le jeton est accepté, sans autre vérification. Deux conséquences :
+
+- le jeton doit être **pratiquement impossible à deviner**. Avec 64 caractères hexadécimaux tirés au hasard, la démonstration plus haut répond « plus que l'âge de l'Univers » ;
+- le jeton doit voyager **chiffré** : sans HTTPS, quiconque observe le réseau peut le copier et s'en servir.
+
+<MarginNote type="rappel" titre="Le cookie de session de PHP">
+PHP faisait la même chose sans le dire : `session_start()` crée un identifiant aléatoire, le `PHPSESSID`, que le navigateur renvoie à chaque requête dans un cookie. C'est un jeton opaque, transporté autrement.
+</MarginNote>
+
+### Un middleware pour vérifier le jeton
+
+Presque toutes les routes à venir devront vérifier le jeton. Plutôt que de répéter ce code dans chacune, on l'écrit une fois, dans un middleware.
+
+<Aside type="definition" title="Middleware">
+Un **middleware** (en français, *intergiciel*) est une fonction qu'Express exécute entre la réception d'une requête et la route qui y répond. Elle reçoit `req`, `res` et une fonction `next`. Elle peut examiner ou compléter la requête, puis soit appeler `next()` pour laisser la requête continuer, soit répondre elle-même, ce qui arrête le parcours.
+</Aside>
+
+L'API en utilisait déjà sans les nommer : `express.json()`, qui lit le corps de la requête avant les routes, est un middleware, et un routeur en est un aussi.
+
+```js
+// src/middleware/authentifier.js
+import { trouverSession } from '../sessions.js';
+import { trouverMembre } from '../donnees/membres.js';
+
+// Lit le jeton dans l'en-tête « Authorization: Bearer <jeton> », ou rend null.
+function lireJeton(req) {
+  const [type, jeton] = (req.get('Authorization') ?? '').split(' ');
+  return type === 'Bearer' && jeton ? jeton : null;
+}
+
+/**
+ * Middleware : laisse passer la requête seulement si elle porte un jeton valide.
+ * La route qui suit trouve le membre connecté dans req.utilisateur.
+ */
+export function authentifier(req, res, next) {
+  const jeton = lireJeton(req);
+  const session = jeton ? trouverSession(jeton) : null;
+  const membre = session ? trouverMembre(session.matricule) : null;
+
+  if (!membre || !membre.actif) {
+    return res.status(401).set('WWW-Authenticate', 'Bearer').json({ erreur: 'Connexion requise.' });
+  }
+
+  req.utilisateur = membre;
+  req.jeton = jeton;
+  next();   // tout va bien : la requête continue vers la route
+}
+```
+
+- Sans jeton valide, le middleware répond **401** : la route n'est jamais exécutée. L'en-tête `WWW-Authenticate: Bearer` indique au client comment s'authentifier.
+- Avec un jeton valide, il range le membre dans `req.utilisateur`, puis appelle `next()`. La route trouve ainsi la réponse à « qui fait la demande ? » déjà prête.
+
+Un middleware se place entre l'adresse et la fonction de la route. La route des réservations n'a plus à s'occuper d'identité, et le corps de la requête ne contient plus ni matricule ni mot de passe :
+
+#### Fichier `src/routes/reservations.js` (version 5) : un jeton
+
+```js
+// POST /api/reservations : réserver un local
+router.post('/', authentifier, (req, res) => {
+  const corps = req.body ?? {};
+
+  // 1. Qui fait la demande ? Le middleware a déjà répondu : req.utilisateur.
+
+  // 2. La demande est-elle correcte ?
+  // 3. Le local est-il libre ?
+  //    (inchangés)
+
+  const reservation = { id: nouvelId(), local, date, bloc, matricule: req.utilisateur.matricule };
+  reservations.push(reservation);
+
+  res.status(201).location(`/api/reservations/${reservation.id}`).json(reservation);
+});
+```
+
+<Highlight couleur="ambre">Le matricule de la réservation vient du jeton, et non du corps de la requête : on ne peut plus réserver au nom de quelqu'un d'autre.</Highlight>
+
+### Se connecter, se déconnecter
+
+Trois routes complètent le tableau. La limite de tentatives déménage à la connexion, seul endroit où l'on présente encore un mot de passe.
+
+```js
+// src/routes/auth.js
+import { Router } from 'express';
+import { authentifier } from '../middleware/authentifier.js';
+import { verifierIdentifiants } from '../motsDePasse.js';
+import { ouvrirSession, fermerSession } from '../sessions.js';
+import { secondesDeBlocage, noterEchec, noterSucces } from '../tentatives.js';
+
+const router = Router();
+
+// POST /api/connexion : échanger un matricule et un mot de passe contre un jeton
+router.post('/connexion', async (req, res) => {
+  const { matricule, motDePasse } = req.body ?? {};
+
+  // Trop d'essais ratés : on ne vérifie même plus.
+  const cle = String(matricule ?? '');
+  const attente = secondesDeBlocage(cle);
+  if (attente > 0) {
+    return res.status(429).set('Retry-After', String(attente))
+      .json({ erreur: 'Trop de tentatives. Réessayez plus tard.' });
+  }
+
+  const membre = await verifierIdentifiants(matricule, motDePasse);
+  if (!membre) {
+    noterEchec(cle);
+    return res.status(401).json({ erreur: 'Matricule ou mot de passe invalide.' });
+  }
+  noterSucces(cle);
+
+  const jeton = ouvrirSession(membre.matricule);
+  res.json({ jeton, utilisateur: { matricule: membre.matricule, nom: membre.nom } });
+});
+
+// POST /api/deconnexion : fermer la session
+router.post('/deconnexion', authentifier, (req, res) => {
+  fermerSession(req.jeton);
+  res.sendStatus(204);
+});
+
+// GET /api/moi : qui suis-je, d'après mon jeton ?
+router.get('/moi', authentifier, (req, res) => {
+  const { matricule, nom } = req.utilisateur;
+  res.json({ matricule, nom });
+});
+
+export default router;
+```
+
+Dans `app.js`, ce routeur est branché sur `/api` : `app.use('/api', auth)`.
+
+```bash
+# 1. Se connecter : la réponse contient le jeton
+curl -X POST http://localhost:3000/api/connexion \
+  -H "Content-Type: application/json" \
+  -d '{"matricule": "2254871", "motDePasse": "quatre-pommes-vertes"}'
+
+# 2. Réserver, en présentant le jeton (remplacer JETON par la valeur reçue)
+curl -i -X POST http://localhost:3000/api/reservations \
+  -H "Authorization: Bearer JETON" \
+  -H "Content-Type: application/json" \
+  -d '{"local": "B-1205", "date": "2026-11-24", "bloc": "10:00"}'
+
+# 3. Se déconnecter : le même jeton reçoit ensuite un 401
+curl -i -X POST http://localhost:3000/api/deconnexion -H "Authorization: Bearer JETON"
+```
+
+<Aside type="caution" title="Où le client garde-t-il le jeton ?">
+Une application web doit conserver le jeton entre deux requêtes. Deux endroits sont courants, chacun avec son compromis.
+
+- Dans le **`localStorage`**, le code de la page le lit et l'ajoute à l'en-tête `Authorization`. C'est simple, mais tout script qui s'exécute dans la page peut le lire aussi : une faille d'injection de script (XSS) expose alors le jeton.
+- Dans un **cookie marqué `HttpOnly`**, le navigateur l'envoie de lui-même, et aucun script ne peut le lire. En contrepartie, il faut se protéger des requêtes déclenchées depuis un autre site (CSRF).
+
+Aucun des deux n'est sûr dans tous les cas. La page sur le client Vue reprendra cette question.
+</Aside>
+
+<Checkpoint question="Pourquoi présenter un jeton plutôt que le mot de passe à chaque requête ?">
+Parce que le jeton est un secret temporaire et remplaçable. S'il est intercepté, il cesse de valoir à son expiration, et le serveur peut le révoquer ; le mot de passe, lui, reste valide tant que la personne ne le change pas, et sert souvent sur d'autres sites. Le client n'a plus à conserver le mot de passe, et le serveur n'a plus à refaire un hachage lent à chaque requête.
+</Checkpoint>
+
+
+## Le chemin parcouru
+
+Chaque étape répond à une difficulté de la précédente. Aucune n'est une solution universelle : on choisit selon les besoins de l'application.
+
+| Étape | Ce que le client présente | Ce que l'on découvre |
+| --- | --- | --- |
+| `etape-1` | un matricule, puis un matricule et une date de naissance | reconnaître une identité déclarée ne suffit pas à la prouver |
+| `etape-2` | les mêmes informations, avec des tentatives limitées | rendre les essais plus difficiles et tenir compte des membres actifs |
+| `etape-3` | un matricule et un mot de passe | vérifier un secret, sans conserver le mot de passe en clair |
+| `etape-4` | un jeton opaque | conserver une session et éviter d'envoyer le mot de passe à chaque requête |
+{/* | `etape-5` | un JWT | vérifier un jeton signé sans table de sessions, avec d'autres compromis | */}
+
+## Récapitulatif
+
+| Concept | En bref | Dans l'API |
+| --- | --- | --- |
+| Authentification | vérifier l'identité déclarée par un client | `authentifier`, statut 401 |
+| Identifiant | une information qui désigne un compte | le matricule |
+| Limitation des tentatives | ralentir la recherche d'une combinaison valide | `tentatives.js`, statut 429 |
+| Hachage de mot de passe | stocker une empreinte plutôt que le mot de passe | `bcrypt.hash`, `bcrypt.compare` |
+| Session | reconnaître un client pendant un temps limité | expiration, inactivité et déconnexion |
+| Jeton opaque | une valeur aléatoire liée à une session | `Authorization: Bearer …` |
+| JWT | un jeton signé dont le contenu peut être vérifié | `jwt.sign`, `jwt.verify`, `exp` |
+| Middleware | une fonction exécutée avant la route | `authentifier(req, res, next)` |
+
+## Quiz
+
+<Quiz
+  client:visible
+  question="Pourquoi le serveur conserve-t-il une empreinte bcrypt plutôt que le mot de passe ?"
+  options={[
+    { texte: "Pour occuper moins de place dans la base de données", correct: false },
+    { texte: "Pour qu'une fuite de la base ne livre pas directement les mots de passe", correct: true },
+    { texte: "Pour pouvoir renvoyer son mot de passe à une personne qui l'a oublié", correct: false },
+  ]}
+  retour="Le serveur vérifie le mot de passe présenté en le comparant à l'empreinte conservée. Il n'a pas besoin de stocker le mot de passe lui-même."
+/>
+
+<Quiz
+  client:visible
+  question="À quoi sert le sel ajouté par bcrypt ?"
+  options={[
+    { texte: "À chiffrer le mot de passe pendant son transport", correct: false },
+    { texte: "À produire des empreintes différentes pour deux mots de passe identiques", correct: true },
+    { texte: "À limiter le nombre de tentatives de connexion", correct: false },
+  ]}
+  retour="Le sel est une valeur aléatoire propre au hachage d'un mot de passe. Deux mots de passe identiques ne donnent donc pas nécessairement la même empreinte stockée."
+/>
+
+<Quiz
+  client:visible
+  question="Pourquoi utiliser un jeton opaque plutôt que présenter le mot de passe à chaque réservation ?"
+  options={[
+    { texte: "Le client n'a plus besoin de présenter son mot de passe après la connexion", correct: true },
+    { texte: "Le jeton permet de réserver sans se connecter", correct: false },
+    { texte: "Le jeton empêche le serveur de garder une session", correct: false },
+  ]}
+  retour="Le mot de passe est vérifié lors de la connexion. Le client présente ensuite le jeton, que le serveur associe à la session."
+/>
+
+<Quiz
+  client:visible
+  question="Qui peut lire le contenu d'un JWT ?"
+  options={[
+    { texte: "Seulement le serveur, qui connaît le secret", correct: false },
+    { texte: "Quiconque détient le jeton : le contenu est encodé, pas chiffré", correct: true },
+    { texte: "Personne : le contenu est haché", correct: false },
+  ]}
+  retour="Les informations d'un JWT sont encodées en base64url et peuvent être décodées. La signature sert à vérifier qu'elles n'ont pas été modifiées."
+/>
+
+## Exercices
+
+1. **Utiliser une session.** Dans `etape-4`, connectez Ana et récupérez son jeton. Essayez `GET /api/moi`, puis une réservation, avec et sans l'en-tête `Authorization`. Comparez les réponses.
+2. **Observer l'expiration.** Dans `etape-5`, remplacez temporairement la durée du JWT par `30s`. Connectez-vous, appelez `GET /api/moi`, attendez l'expiration, puis recommencez avec le même jeton. Expliquez la différence.
+3. **Lire un JWT.** À partir d'un jeton de démonstration, observez ses trois parties et décodez son contenu. Repérez `sub`, `iat` et `exp`. Pourquoi la modification de `sub` rend-elle le jeton invalide ?
+4. **Pour aller plus loin : changer son mot de passe.** Ajoutez `PUT /api/moi/mot-de-passe`, pour une personne connectée. Le corps contient le mot de passe actuel et le nouveau. Vérifiez l'ancien mot de passe avant d'enregistrer la nouvelle empreinte.
+
+La prochaine page reprend cette API avec une nouvelle question : **une fois la personne reconnue, quelles opérations peut-elle effectuer ?**

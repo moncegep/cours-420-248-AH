@@ -1,0 +1,14 @@
+{
+  "name": "locaux-api",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/serveur.js",
+  "scripts": {
+    "dev": "node --watch src/serveur.js",
+    "start": "node src/serveur.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0"
+  }
+}

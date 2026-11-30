@@ -1,0 +1,328 @@
+---
+title: "Projet intégrateur"
+description: Énoncé du projet intégrateur. Proposer puis développer, seul ou en équipe de deux, une application web complète formée d'une API, d'une base de données et d'une interface riche.
+sidebar:
+  order: 20
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Aside from '../../../components/Aside.astro';
+import MarginNote from '../../../components/MarginNote.astro';
+import Highlight from '../../../components/Highlight.astro';
+
+Le projet intégrateur réunit tout ce que nous avons appris dans le cours. 
+Cette fois, le sujet n'est pas imposé. Hormis la strcture général et que ça soit pour le web,
+vous êtes libre de vous plonger dans le sujet qui vous intéresse.
+Votre projet pourra prendre la forme d'une application web, un outil, une plateforme ou un jeu.
+Il pourra être réalisé, seul ou en équipe de deux.
+
+## Le projet à proposer
+
+Le sujet est libre. Trois grandes familles, pour amorcer la réflexion :
+
+| Famille | Exemples |
+| --- | --- |
+| Un outil | le partage des dépenses entre colocataires ; le prêt d'équipement d'un club ; un carnet d'entraînement avec ses statistiques |
+| Une plateforme | l'échange de manuels usagés entre étudiants ; un babillard de covoiturage ; les inscriptions aux activités d'une association |
+| Un jeu | un animal virtuel dont on prend soin, à la manière d'un Tamagotchi ; des combats au tour par tour, à la manière des combats de Pokémon ; un éditeur de niveaux à partager, à la manière de Mario Maker |
+
+Ces exemples ne sont pas une liste où choisir : **un sujet qui vous tient à cœur donne souvent un meilleur projet**.
+
+### Ampleur du projet
+
+Un bon sujet se reconnaît à quelques signes :
+
+- il manipule **plusieurs sortes de données liées** entre elles : des annonces et leurs auteurs, des parties et leurs joueurs ;
+- on y **crée et modifie** des données, on ne fait pas qu'en afficher ;
+- **tout le monde n'y a pas les mêmes droits** : certaines actions sont réservées à l'auteur d'une donnée, ou à un rôle ;
+
+| Trop petit | Trop grand |
+| --- | --- |
+| une liste de tâches personnelle | un réseau social complet |
+| une page qui affiche les données d'une API externe | une boutique avec un vrai paiement en ligne |
+| un formulaire de contact | un jeu en temps réel pour des dizaines de joueurs |
+
+Un sujet trop grand se ramène souvent à une bonne taille en choisissant **un** parcours à réaliser de bout en bout. 
+La proposition sert justement à s'en assurer avant de commencer.
+
+### La spécification
+
+La proposition décrit précisément ce que fera le projet. La forme de cette spécification dépend du type de projet.
+
+#### Une application web : des cas d'utilisation
+
+Pour un outil ou une plateforme, la spécification compte **de six à dix cas d'utilisation**, selon leur complexité : 
+six cas élaborés valent bien dix cas simples.
+
+<Aside type="definition" title="Cas d'utilisation">
+Un **cas d'utilisation**, ou **CU**, est une chose qu'une personne peut accomplir avec l'application. 
+Il s'écrit en une phrase, du point de vue de la personne : « En tant que …, je peux … ».
+</Aside>
+
+Pour une application de réservation de locaux, par exemple :
+
+1. En tant que visiteur, je peux consulter les locaux et les filtrer par type.
+2. En tant qu'étudiant, je peux réserver une salle d'étude pour un bloc libre.
+3. En tant qu'étudiant, je peux consulter et annuler mes réservations.
+4. En tant que gestionnaire, je peux ajouter, modifier et retirer un local.
+
+Tous les cas ne pèsent pas le même poids. 
+- Le premier est simple : il lit des données et les affiche. 
+- Le deuxième est élaboré : il vérifie la disponibilité du local, applique une règle qui dépend du rôle, et touche plusieurs tables.
+
+Quelques règles pour compter :
+
+- créer, modifier et supprimer une même donnée forment **un seul** cas d'utilisation, comme le quatrième de l'exemple ;
+- la création de compte et la connexion **ne comptent pas** : elles font partie des exigences communes ;
+- au moins un cas d'utilisation est **réservé** à un rôle, ou à l'auteur d'une donnée ;
+- les fonctionnalités distinctives s'ajoutent à ce nombre ;
+- en équipe de deux, on vise le haut de la fourchette.
+
+#### Un jeu web : la mécanique du jeu
+
+Un jeu se décrit mal en cas d'utilisation : l'essentiel se passe pendant la partie. Sa spécification décrit plutôt sa mécanique.
+
+<Aside type="definition" title="Mécanique de jeu">
+La **mécanique** d'un jeu est l'ensemble des règles qui déterminent ce que les joueurs peuvent faire, et ce qui en résulte.
+</Aside>
+
+La spécification précise quatre éléments. L'exemple est celui d'un animal virtuel dont on prend soin, à la manière d'un Tamagotchi.
+
+| Élément | Ce qu'il précise | Dans l'exemple |
+| --- | --- | --- |
+| Les actions du joueur | ce qu'un joueur peut faire, à quelles conditions, et l'effet de chaque action sur la partie | nourrir, faire jouer ou soigner son animal ; chaque action remonte une jauge, et on ne peut pas nourrir un animal rassasié |
+| Le système de temps ou de tours | ce qui rythme la partie : des tours, un temps limité, un nombre d'essais ; et qui joue à quel moment | les jauges de faim, d'humeur et de santé baissent avec le temps écoulé depuis la dernière visite, calculé par le serveur |
+| Les bonus et les malus | ce qui récompense ou pénalise : points, multiplicateurs, pénalités, avantages | plusieurs jours de soins réguliers font grandir l'animal ; une jauge vide le rend malade |
+| La terminaison | les conditions de fin : victoire, défaite, égalité, abandon ; et le calcul du résultat | l'animal s'en va s'il est négligé trop longtemps ; son âge atteint sert de score |
+
+Trois genres de jeux se prêtent bien au projet, à condition d'en **limiter la complexité**.
+
+| À la manière de | L'essentiel de la mécanique | Pour rester à la bonne taille |
+| --- | --- | --- |
+| Tamagotchi | un animal virtuel, des jauges qui baissent avec le temps, des soins | un seul animal par joueur, trois jauges, quelques actions |
+| Les combats de Pokémon | des combats au tour par tour entre créatures, avec des attaques, des forces et des faiblesses | contre l'ordinateur, ou entre joueurs sans exiger qu'ils soient connectés au même moment ; une poignée de créatures et d'attaques |
+| Mario Maker | créer des niveaux, les publier, et jouer ceux des autres | une grille simple, quelques sortes de cases (mur, piège, pièce, arrivée), et un déplacement case par case plutôt qu'un moteur de jeu de plateforme |
+
+<Aside type="attention" title="Limiter la complexité">
+Un jeu grossit vite : chaque règle en appelle d'autres. Visez d'abord une **partie minimale jouable**, avec un seul mode de jeu et peu d'éléments, puis enrichissez-la si le temps le permet. Quelques choix gardent le projet réalisable :
+
+- des tours, ou des actions enregistrées une à une, plutôt que du temps réel ;
+- des graphismes sobres : des formes, des émojis ou quelques images fixes suffisent ;
+- pas de moteur physique ni d'animation élaborée.
+
+C'est la mécanique, et son traitement par l'API et la base de données, qui est évaluée, et non les graphismes.
+</Aside>
+
+Ce qui entoure la partie, comme les comptes, le classement, l'historique ou la gestion du contenu, se décrit en quelques phrases. En équipe de deux, on attend une mécanique plus élaborée.
+
+## Projet seul ou à deux
+
+Le projet se fait seul ou en équipe de deux. 
+Une équipe de deux doit en faire davantage, comme l'indique le tableau des exigences, et 
+le travail doit être équitablement réparti : l'historique du dépôt montre les contributions de chaque personne.
+
+## Partir d'un travail existant
+
+Vous pouvez vous inspirer d'un projet personnel, ou d'un projet ou d'un travail d'un autre cours. 
+Il faut dans ce cas :
+
+1. **Déclarer le point de départ.** La proposition décrit ce qui existe déjà : les fonctionnalités, le code, la base de données.
+2. **Seul le travail fait pour ce cours est évalué.** Les exigences de cet énoncé doivent être satisfaites par du code écrit pendant le projet. Reprendre une idée, un modèle de données ou une maquette ne pose aucun problème.
+
+## Les exigences communes
+
+Quel que soit le sujet, le projet respecte les critères suivants.
+
+| | Seul | À deux |
+| --- | --- | --- |
+| Spécification | 6 à 10 cas d'utilisation, ou la mécanique du jeu | le haut de la fourchette, ou une mécanique plus élaborée |
+| Ressources de l'API | au moins 3, liées entre elles | au moins 4 |
+| Tables de la base de données | au moins 3, liées entre elles | au moins 4 |
+| Écrans de l'interface | au moins 4 | au moins 4 |
+| Fonctionnalités distinctives | 1 | 2 |
+
+### L'API
+
+- Elle suit les principes **REST** : des ressources désignées par des adresses, et les méthodes `GET`, `POST`, `PUT` et `DELETE` selon leur sens.
+- Les ressources sont **liées** : une réservation appartient à une personne et vise un local, par exemple.
+- Au moins une ressource offre les **quatre opérations** : créer, lire, modifier et supprimer.
+- Tout ce que le client envoie est **validé sur le serveur**, et les erreurs sont renvoyées par champ.
+- Les réponses, erreurs comprises, sont en **JSON**, dans un format constant d'une route à l'autre.
+- Le code est **organisé** : un routeur par ressource, et les règles hors des routes quand elles grossissent.
+
+### La base de données
+
+- Les données de l'application sont conservées en base de données, et non dans des tableaux en mémoire.
+- Un **script SQL** crée les tables, et un second y place des **données de départ**, pour que l'application soit utilisable dès l'installation.
+
+### L'interface
+
+- Elle est découpée en **composants**, dont au moins un est utilisé à plusieurs endroits.
+- Un **routeur** donne une adresse à chaque écran, avec une page « introuvable ».
+- Les appels à l'API sont réunis dans un **module**, et non dispersés dans les composants.
+
+### L'authentification et l'autorisation
+
+- Les personnes ont un **compte**, et se connectent.
+- Les routes qui l'exigent refusent une requête non authentifiée, avec un **401**.
+- Au moins une règle d'**autorisation** s'applique, avec un **403** : une action réservée à un rôle, ou à l'auteur d'une donnée.
+- L'interface **s'adapte** à la personne connectée.
+- Les **secrets** (mot de passe de la BD, secret de signature) sont hors du code. Ils sont dans un fichier `.env` (**absent du dépôt**).
+
+### Si votre projet est un jeu
+
+Les exigences qui précèdent sont formulées pour un outil ou une plateforme. 
+Dans un jeu, l'essentiel se passe pendant la partie. 
+Les exigences restent les mêmes, avec les équivalences suivantes.
+
+| Exigence | Son équivalent dans un jeu |
+| --- | --- |
+| Spécification | La **mécanique du jeu**, plutôt que des cas d'utilisation : les actions du joueur, le système de temps ou de tours, les bonus et les malus, la terminaison. |
+| Flux | Le **déroulement d'une partie** : ses états (en attente, en cours, terminée), et ce qui fait passer de l'un à l'autre. |
+| Ressources et tables | Les joueurs, les parties, les coups ou les scores, et le contenu du jeu : niveaux, questions, cartes. |
+| Validation côté serveur | Les **règles du jeu**. Le serveur vérifie chaque coup, ou au moins le résultat de la partie, et calcule lui-même le score. |
+| Les quatre opérations sur une ressource | Souvent le contenu du jeu, géré par un rôle : ajouter, modifier et retirer des niveaux ou des questions. |
+| Autorisation | On ne joue que ses propres parties, et à son tour ; la gestion du contenu est réservée à un rôle. |
+
+Le résultat d'une partie, au moins, est conservé dans la base de données : c'est ce qui alimente le classement et l'historique.
+
+Dans la proposition, indiquez comment chaque exigence s'applique à votre jeu.  
+<Highlight couleur="ambre">Une application simple qui fonctionne de bout en bout vaut mieux qu'une application ambitieuse à moitié fonctionnelle.</Highlight>
+
+{/* ## Une fonctionnalité distinctive
+
+En plus du socle, le projet comporte une fonctionnalité qui le distingue : une seule si vous travaillez seul, deux en équipe. 
+Elle est annoncée dans la proposition. Quelques possibilités :
+
+| Fonctionnalité | Ce qu'elle demande |
+| --- | --- |
+| Recherche avancée | plusieurs filtres combinés, un tri et une pagination, traités par l'API et reflétés dans l'adresse |
+| Téléversement de fichiers | l'envoi d'images ou de documents, avec la validation de leur type et de leur taille |
+| API externe | l'utilisation des données d'un service externe, en prévoyant son indisponibilité |
+| Tableau de bord | des statistiques calculées par des requêtes SQL d'agrégation, présentées en tableaux ou en graphiques |
+| Mises à jour en direct | des données qui se rafraîchissent sans recharger la page |
+| Classement et historique | pour un jeu : les scores, le classement et les parties passées de chaque joueur |
+| Mise en ligne | l'application déployée et accessible par une adresse publique |
+| Accessibilité soignée | une navigation complète au clavier, des libellés et des contrastes vérifiés avec un outil |
+
+Une autre idée est bienvenue, si elle est d'une ampleur comparable et approuvée dans la proposition. */}
+
+{/* ## Le déroulement et les jalons
+
+Le projet se déroule en trois temps : on conçoit, on pose les fondations, puis on implémente. Chaque temps se termine par un jalon, c'est-à-dire une étape datée, avec sa remise.
+
+| Semaine | Ce qu'on fait | Jalon | Pondération |
+| --- | --- | --- | --- |
+| 1 | établir la spécification (cas d'utilisation, ou mécanique du jeu), les flux, l'organisation de l'interface et l'architecture | 1. La proposition | 10 % |
+| 2 | établir le modèle de données, et commencer le code | 2. Le modèle de données et le démarrage | 10 % |
+| 3 et suivantes | implémenter | 3. La remise finale (date **à préciser**) | 80 % |
+
+<Steps>
+
+1. **Semaine 1 : la proposition.** On conçoit avant de coder. Le document `PROPOSITION.md`, placé à la racine du dépôt, contient :
+
+   - le **titre** du projet, et les membres de l'équipe ;
+   - le **besoin** : à qui s'adresse l'application, et ce qu'elle permet de faire, en quelques phrases ;
+   - la **spécification**. Pour une application web : de six à dix cas d'utilisation, numérotés et écrits sous la forme « En tant que …, je peux … ». Pour un jeu : la mécanique du jeu, soit les actions du joueur, le système de temps ou de tours, les bonus et les malus, et la terminaison. Ce qui pourrait s'ajouter si le temps le permet est listé à part ;
+   - les **flux** : pour chaque cas d'utilisation, la suite des étapes que suit la personne, de l'écran de départ jusqu'au résultat, et ce qui se passe en cas d'erreur. Pour un jeu, c'est le déroulement d'une partie, de son début à sa terminaison. Par exemple : « liste des locaux → fiche d'un local → choix d'un bloc libre → confirmation ; si le bloc vient d'être pris, un message le signale » ;
+   - l'**organisation de l'interface** : la liste des écrans, avec l'adresse et un croquis de chacun, même fait à la main, et la navigation qui les relie ;
+   - l'**architecture** : les grandes parties de l'application (interface, API, base de données), les technologies retenues, avec une justification si elles s'écartent de celles du cours, et la façon dont ces parties communiquent ;
+   - les **rôles** et les règles d'autorisation ;
+   - la ou les **fonctionnalités distinctives** ;
+   - le **point de départ**, si le projet s'appuie sur un travail existant ;
+   - en équipe, la **répartition** prévue du travail.
+
+   La proposition est commentée, puis approuvée, parfois après des ajustements.
+
+2. **Semaine 2 : le modèle de données et le début du code.** Les fondations sont posées :
+
+   - le **modèle de données**, ajouté à `PROPOSITION.md` : les tables, leurs colonnes, leurs clés et leurs liens, présentés dans un schéma ;
+   - les **routes de l'API** prévues, déduites de la spécification et du modèle, dans un tableau : méthode, adresse, rôle, et qui peut l'utiliser ;
+   - les **scripts SQL**, qui créent la BD et y placent des données de départ ;
+   - le **squelette de l'API** : le serveur démarre, et une première route lit la BD ;
+   - le **squelette de l'interface** : le projet est créé, et chaque écran prévu a sa route, même vide.
+
+3. **Semaine 3 et suivantes : l'implémentation.** La spécification est réalisée morceau par morceau, de bout en bout : un cas d'utilisation à la fois ou, pour un jeu, d'abord une partie minimale jouable, puis les bonus, les malus et le reste. Un projet évolue : un écart par rapport à la proposition n'est pas pénalisé, s'il est expliqué dans le README. Le projet se termine par la remise finale : le dépôt complet, une démonstration de l'application, et un entretien individuel.
+
+</Steps> */}
+
+{/* ## Les livrables de la remise finale
+
+**Le dépôt Git**, dont l'adresse est remise sur Léa. 
+Son historique montre un travail régulier ; en équipe, chaque personne y contribue avec son propre compte. 
+Le dossier `node_modules` et le fichier `.env` n'y figurent pas.
+
+**Un fichier `README.md`**, qui permet à quelqu'un d'autre d'installer et d'essayer l'application :
+
+- une description de l'application, en quelques lignes ;
+- l'**installation**, pas à pas : les prérequis, la création de la base de données, les variables d'environnement, les commandes de démarrage ;
+- des **comptes de démonstration**, un par rôle, avec leur mot de passe ;
+- ce qui est réalisé de la **spécification** : les cas d'utilisation, avec leur numéro dans la proposition, ou les éléments de la mécanique du jeu ;
+- le tableau des **routes de l'API** ;
+- la ou les **fonctionnalités distinctives**, et où les trouver ;
+- les **écarts** par rapport à la proposition, et leur raison ;
+- les **limites connues** : ce qui ne fonctionne pas, ou pas encore.
+
+**Les scripts SQL** de création des tables et de données de départ.
+
+**Un fichier `.env.exemple`**, qui nomme les variables attendues, sans leurs valeurs réelles.
+
+**Un fichier `DECLARATION.md`**, décrit plus bas, sur le travail antérieur, les outils d'IA et les sources.
+
+<MarginNote type="astuce" titre="Tester son installation">
+Avant de remettre, clonez votre dépôt dans un nouveau dossier, et suivez votre propre README à la lettre. C'est le moyen le plus sûr de trouver l'étape oubliée.
+</MarginNote> */}
+
+## La démonstration
+
+**La démonstration** dure une dizaine de minutes. Vous y présentez l'application en suivant un parcours réaliste.
+
+{/* ## L'évaluation
+
+| Critère | Points |
+| --- | --- |
+| Proposition (semaine 1) : spécification, flux, interface, architecture | 10 |
+| Modèle de données et démarrage (semaine 2) | 10 |
+| API : routes, validation, statuts, organisation du code | 20 |
+| Base de données : modèle, requêtes, scripts | 10 |
+| Interface : composants, routage, formulaires, états | 20 |
+| Authentification et autorisation | 10 |
+| Fonctionnalités distinctives | 5 |
+| Dépôt, README et qualité du code | 5 |
+| Démonstration et entretien individuel | 10 |
+| **Total** | **100** |
+
+Le fonctionnement et la logique comptent davantage que l'apparence. Une interface sobre, mais dont chaque formulaire, chaque règle et chaque cas d'erreur est traité correctement, obtient plus de points qu'une interface soignée qui ne résiste pas à une saisie invalide.
+
+En équipe, la note peut différer d'une personne à l'autre, selon les contributions visibles dans le dépôt et selon l'entretien. */}
+
+## Les outils d'intelligence artificielle
+
+L'utilisation d'outils d'IA est **permise, à condition d'être déclarée**. Le fichier `DECLARATION.md` indique :
+
+- les outils utilisés ;
+- ce pour quoi ils ont servi : expliquer une erreur, proposer une structure, écrire une partie du code ;
+- les parties du projet où leur apport est important.
+
+Déclarer un usage ne retire aucun point. En revanche, vous restez responsable de tout ce que vous remettez. 
+Un usage non déclaré est traité comme un manquement à l'intégrité, selon les règles du collège.
+
+## Quelques conseils
+
+1. **Réalisez d'abord un parcours complet, même minuscule** : une table, une route, un écran. Vous saurez alors que toutes les pièces se parlent, et le reste s'ajoute par-dessus.
+2. **Testez l'API avant de bâtir l'interface**, avec `curl` ou un client HTTP. Une erreur est plus facile à trouver quand une seule pièce est en cause.
+3. **Préparez des données de départ réalistes.** Une application vide est difficile à développer, et encore plus à présenter.
+4. **Enregistrez votre travail souvent**, par de petits commits au message clair. L'historique vous servira autant qu'à l'évaluation.
+5. **Réduisez la portée plutôt que la qualité.** Si le temps manque, retirez d'abord ce qui était prévu « si le temps le permet », et gardez le reste solide.
+
+{/* ## Avant de remettre
+
+- [ ] L'application s'installe en suivant le README, dans un dossier neuf.
+- [ ] Les scripts SQL créent la base de données et y placent des données de départ.
+- [ ] Les comptes de démonstration du README fonctionnent.
+- [ ] Les cas d'utilisation de la proposition, ou la mécanique du jeu, fonctionnent de bout en bout.
+- [ ] Chaque exigence commune est satisfaite, et vous savez montrer où.
+- [ ] Une requête non authentifiée reçoit un 401, et une action interdite un 403.
+- [ ] Une saisie invalide est refusée par l'API, même envoyée sans passer par l'interface.
+- [ ] Le dépôt ne contient ni `node_modules`, ni `.env`, ni mot de passe réel.
+- [ ] `DECLARATION.md` est rempli : travail antérieur, outils d'IA, sources. */}
