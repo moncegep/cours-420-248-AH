@@ -1,0 +1,90 @@
+/* Tablette des employés du Café Belle-Rive.
+   La même feuille sert à la démonstration du site et au projet Vue de départ.
+   Tout est préfixé par .tabemp. Dans le site, les couleurs suivent les variables de Starlight ;
+   ailleurs, les valeurs de repli s'appliquent. */
+.tabemp{
+ --te-bg:var(--sl-color-bg,#FFFFFF);--te-soft:var(--sl-color-gray-6,#F1F3F5);--te-line:var(--sl-color-hairline-light,#D9DDE3);
+ --te-text:var(--sl-color-white,#17181C);--te-muted:var(--sl-color-gray-3,#5B6270);
+ --te-accent:var(--sl-color-text-accent,#3B5BDB);--te-on-accent:var(--sl-color-black,#FFFFFF);
+ --te-ok:#2E9B57;--te-warn:#B4541A;--te-warn-soft:#FBE7D9;--te-frame:#8E7B68;
+ container-type:inline-size;color:var(--te-text);font-size:14px;line-height:1.45;margin-block:1.25rem;display:grid;gap:12px}
+:root[data-theme="dark"] .tabemp{--te-ok:#57C37F;--te-warn:#F0965B;--te-warn-soft:#3A2518;--te-frame:#7A6A59}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) .tabemp{
+ --te-bg:var(--sl-color-bg,#17181C);--te-soft:var(--sl-color-gray-6,#24272F);--te-line:var(--sl-color-hairline-light,#353841);
+ --te-text:var(--sl-color-white,#FFFFFF);--te-muted:var(--sl-color-gray-3,#A9AFBC);
+ --te-accent:var(--sl-color-text-accent,#B3C7FF);--te-on-accent:var(--sl-color-black,#17181C);
+ --te-ok:#57C37F;--te-warn:#F0965B;--te-warn-soft:#3A2518;--te-frame:#7A6A59}}
+.tabemp *{box-sizing:border-box}
+.tabemp h3,.tabemp p,.tabemp ul{margin:0;padding:0}
+.tabemp ul{list-style:none}
+.tabemp button,.tabemp input,.tabemp select{font:inherit;color:inherit}
+.tabemp button{cursor:pointer}
+.tabemp button:disabled{cursor:default;opacity:.55}
+.tabemp :focus-visible{outline:2px solid var(--te-accent);outline-offset:2px}
+
+/* ---------- cadre et barre du haut ---------- */
+.tabemp .te-frame{border:2px solid var(--te-frame);border-radius:18px;background:var(--te-bg);overflow:hidden}
+.tabemp .te-top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:10px 14px;background:var(--te-soft)}
+.tabemp .te-title{font-weight:800;font-size:15px;margin-right:auto}
+.tabemp .te-title small{font-weight:600;color:var(--te-muted);margin-left:6px}
+.tabemp .te-tabs{display:inline-flex;border:1px solid var(--te-line);border-radius:10px;overflow:hidden;background:var(--te-bg)}
+.tabemp .te-tabs button{border:0;background:transparent;padding:6px 14px;font-weight:800;color:var(--te-muted)}
+.tabemp .te-tabs button.on{background:var(--te-accent);color:var(--te-on-accent)}
+.tabemp .te-employee{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--te-muted)}
+.tabemp .te-employee select,.tabemp .te-form input,.tabemp .te-form select{border:1px solid var(--te-line);background:var(--te-bg);border-radius:8px;padding:5px 8px;font-weight:700}
+.tabemp .te-body{padding:14px;display:grid;gap:12px;min-height:330px;align-content:start}
+
+/* ---------- boutons, messages ---------- */
+.tabemp .te-btn{border:1px solid var(--te-line);background:var(--te-bg);border-radius:8px;padding:5px 12px;font-weight:800}
+.tabemp .te-btn:hover:not(:disabled){border-color:var(--te-accent)}
+.tabemp .te-btn.primary{background:var(--te-accent);border-color:var(--te-accent);color:var(--te-on-accent)}
+.tabemp .te-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tabemp .te-status{color:var(--te-muted);font-weight:700;min-width:6.5em}
+.tabemp .te-count{margin-left:auto;font-weight:700;color:var(--te-muted)}
+.tabemp .te-error{background:var(--te-warn-soft);color:var(--te-warn);border:1px solid var(--te-warn);border-radius:8px;padding:6px 10px;font-weight:800}
+.tabemp .te-empty{color:var(--te-muted);font-weight:600}
+
+/* ---------- onglet Commandes ---------- */
+.tabemp .te-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tabemp .te-col{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:150px;background:var(--te-soft);border-radius:12px;padding:10px}
+.tabemp .te-col h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--te-muted);font-weight:800;display:flex;justify-content:space-between}
+.tabemp .te-col h3 span{color:var(--te-text)}
+.tabemp .te-card{background:var(--te-bg);border:1px solid var(--te-line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.tabemp .te-card-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tabemp .te-num{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.tabemp .te-customer{font-weight:700}
+.tabemp .te-tag{font-size:11.5px;font-weight:800;color:var(--te-warn);background:var(--te-warn-soft);border-radius:999px;padding:0 8px}
+.tabemp .te-items{color:var(--te-muted);font-weight:600}
+.tabemp .te-card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tabemp .te-by{font-size:12px;font-weight:800;color:var(--te-on-accent);background:var(--te-ok);border-radius:999px;padding:1px 9px}
+.tabemp .te-code{font-weight:700;color:var(--te-muted)}
+.tabemp .te-code b{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;color:var(--te-text)}
+
+/* ---------- onglet Menu ---------- */
+.tabemp .te-menu{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tabemp .te-menu th{text-align:left;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--te-muted);padding:4px 8px;border-bottom:1px solid var(--te-line)}
+.tabemp .te-menu td{padding:6px 8px;border-bottom:1px solid var(--te-line);font-weight:700;white-space:nowrap}
+.tabemp .te-menu td:first-child{white-space:normal}
+.tabemp .te-menu tr.off td:first-child{text-decoration:line-through;color:var(--te-muted)}
+.tabemp .te-menu .te-note{font-size:11.5px;font-weight:800;color:var(--te-warn);margin-left:6px}
+.tabemp .te-switch{position:relative;width:38px;height:20px;border:0;border-radius:999px;background:var(--te-line);padding:0;vertical-align:middle}
+.tabemp .te-switch::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--te-bg);transition:left .15s}
+.tabemp .te-switch[aria-checked="true"]{background:var(--te-ok)}
+.tabemp .te-switch[aria-checked="true"]::after{left:21px}
+.tabemp .te-form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;background:var(--te-soft);border-radius:12px;padding:10px 12px}
+.tabemp .te-form label{display:grid;gap:3px;font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:800;color:var(--te-muted)}
+.tabemp .te-form input[type="text"]{min-width:0;width:12rem}
+.tabemp .te-form input.price{width:6rem}
+.tabemp .te-form-error{flex-basis:100%;color:var(--te-warn);font-weight:800}
+
+/* ---------- banc d'essai ---------- */
+.tabemp .te-bench{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;border:1px dashed var(--te-frame);border-radius:12px;padding:10px 12px}
+.tabemp .te-bench strong{font-weight:800}
+.tabemp .te-bench small{color:var(--te-muted);font-weight:600;margin-right:auto}
+.tabemp .te-bench p{flex-basis:100%;color:var(--te-muted);font-weight:600}
+
+@container (max-width:560px){
+ .tabemp .te-board{grid-template-columns:minmax(0,1fr)}
+ .tabemp .te-col{min-height:0}
+}
+@media (prefers-reduced-motion:reduce){.tabemp .te-switch::after{transition:none}}

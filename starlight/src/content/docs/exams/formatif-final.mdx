@@ -1,0 +1,195 @@
+---
+title: "Formatif : concevoir une API"
+description: Formatif préparatoire à l'examen final. Observer le système de commande d'un café, concevoir les routes de son API, puis séquencer ses appels dans trois scénarios.
+---
+
+import {  Steps } from '@astrojs/starlight/components';
+import Aside from '../../../components/Aside.astro';
+import MarginNote from '../../../components/MarginNote.astro';
+import SimulateurCafe from '../../../components/formatif-api/SimulateurCafe.jsx';
+import FicheRoute from '../../../components/formatif-api/FicheRoute.jsx';
+import AtelierRoutes from '../../../components/formatif-api/AtelierRoutes.jsx';
+import SequenceAppels from '../../../components/formatif-api/SequenceAppels.jsx';
+import TabletteEmployes from '../../../components/formatif-api/TabletteEmployes.jsx';
+import { exampleRoute, routes, scenarios } from '../../../components/formatif-api/corrige-cafe.js';
+
+Ce formatif vous prépare à la question de conception de l'examen final. 
+Vous observez tout d'abord un système en service, puis vous concevez l'API 
+qui le fait fonctionner, en montrant ensuite comment cette API est appelée dans trois situations. 
+
+## Exercice 1 : Conception d'un API (backend)
+
+### Mise en situation
+
+Le Café du Cégep Belle-Rive a une application mobile qui permet à ses clients (étudiants, professeurs, personnels) de 
+passer des commandes pour ramassage. L'application a deux interfaces distinctes :
+
+- **l'application des clients**, sur leur téléphone qui permet de consulter le menu, passer une commande et en faire le suivi;
+- **la tablette du bar**, partagée entre les employés qui leur permet de mettre le menu à jour, traiter les commandes et se répartir le travail.
+
+**Votre mandat :** concevoir le **backend** de ce système, la partie qui tourne sur le serveur et que les deux interfaces interrogent. Plus précisément, vous concevez son **API**, c'est-à-dire l'ensemble des **routes** (une méthode HTTP et un chemin, par exemple `GET /api/menu`) que l'application et la tablette appellent.
+
+#### Le simulateur
+
+Le simulateur rejoue une demi-heure de service.
+
+<SimulateurCafe client:visible />
+
+#### Comment l'utiliser ?
+
+<Steps>
+1. Avancez étape par étape avec « Étape › », ou lancez la lecture. Chaque étape est une action faite dans le système.
+2. Regardez la **vue client** : c'est l'écran de l'application, tel que le client le voit. Choisissez le client à suivre, ou laissez « Auto » pour suivre celui qui agit.
+3. Regardez la **vue employé** : c'est la tablette du bar, avec ses onglets Commandes et Menu. Le contour jaune montre ce que l'employé vient de toucher.
+4. Le **journal** garde la trace de toutes les actions. Cliquez une ligne pour y revenir.
+</Steps>
+
+<MarginNote type='attention'>
+Quatre actions sont refusées par le système. La lecture s'y arrête d'elle-même.
+</MarginNote>
+
+#### Rôles
+
+| Rôle | Valeur dans le jeton | Ce que fait cette personne |
+| --- | --- | --- |
+| Client | `customer` | Consulte le menu, commande, suit sa commande, vient la chercher |
+| Employé | `employee` | Met le menu à jour, prépare les commandes, les remet |
+
+L'authentification se fait par **jeton** (JWT) : une chaîne (*string*) signée par le serveur, remise à la connexion, que le client joint ensuite à chaque appel. Le jeton contient l'identifiant de l'utilisateur et son rôle.
+
+#### Ce que l'API doit permettre
+
+- **Public (personne sans compte)** : consulter le menu, avec les prix et la disponibilité.
+- **Client** : ouvrir une session, commander (tout de suite ou pour une heure de ramassage), suivre sa commande, l'annuler.
+- **Employé** : ouvrir une session, ajouter un article au menu, le déclarer épuisé ou le retirer, voir les commandes en cours, en prendre une, la marquer prête, la remettre au client.
+
+<Aside type="note" title="Hors du mandat">
+À 11 h 39, Amira saisit à la caisse la commande d'un client qui n'a pas l'application. Cette saisie ne fait pas partie de ce qu'on vous demande. Le paiement non plus.
+</Aside>
+
+### Partie A : observer
+
+Le simulateur ne nomme aucune route : c'est à vous de les déduire de ce que font les écrans.
+
+1. Pour chacune des deux vues, relevez les actions possibles : chaque bouton, chaque écran qui affiche des données venues du serveur.
+2. Relevez les quatre refus. Pour chacun, notez l'heure, qui agit, ce qui est refusé, et la règle que le système applique.
+
+Les refus sont précieux : chacun révèle une vérification que votre API devra faire.
+
+<details>
+<summary>Actions observées, par vue</summary>
+
+| Vue | Actions |
+| --- | --- |
+| Application du client | Afficher le menu, se connecter, commander, actualiser le suivi d'une commande, annuler une commande. |
+| Tablette du bar, onglet Commandes | Afficher les commandes par colonne, prendre une commande, la marquer prête, la remettre en saisissant le code du client. |
+| Tablette du bar, onglet Menu | Ajouter un article, le déclarer épuisé ou disponible, le retirer du menu. |
+
+</details>
+
+<details>
+<summary>Les quatre refus</summary>
+
+| Heure | Qui | Ce qui est refusé | Règle appliquée |
+| --- | --- | --- | --- |
+| 11 h 43 | Félix, client | Commander un latte et un croissant | Un article épuisé ne peut pas être commandé, même si l'application l'affichait encore comme disponible. |
+| 11 h 45 | Amira, employée | Prendre la commande 45 | Une commande déjà prise par un employé ne peut pas l'être par un autre. |
+| 11 h 49 | Amira, employée | Remettre la commande 45 | Le code saisi doit être celui de la commande. |
+| 11 h 55 | Léa, cliente | Annuler la commande 47 | On ne peut plus annuler une fois la préparation commencée. |
+
+</details>
+
+### Partie B : concevoir les routes
+
+#### Les entités
+
+Avant de concevoir les routes, listez les entités que l'API manipule (trois ou quatre), avec leurs champs principaux. Une **entité** est une chose dont le système garde la trace, par exemple une commande.
+
+<details>
+<summary>Entités possibles</summary>
+
+| Entité | Champs principaux |
+| --- | --- |
+| `User` | `id`, `name`, `email`, `passwordHash`, `role` |
+| `MenuItem` | `id`, `name`, `kind`, `price`, `onTodayMenu`, `available` |
+| `Order` | `id`, `userId`, `pickupTime`, `status`, `pickupCode`, `preparedBy`, `createdAt` |
+| `OrderItem` | `orderId`, `menuItemId`, `quantity`, `unitPrice` |
+
+Statuts d'une commande : `received`, `preparing`, `ready`, `picked_up`, `cancelled`.
+
+</details>
+
+#### Le gabarit
+
+Chaque route se décrit en six rubriques.
+
+1. **Méthode et chemin.**
+2. **Justification** : l'écran ou le bouton que la route sert, et le refus qui s'y rattache s'il y en a un.
+3. **Données reçues** : paramètres de chemin, paramètres de requête, corps. Précisez aussi ce qui ne doit pas venir du client.
+4. **Protection** : la route est-elle publique, ouverte à tout utilisateur authentifié, réservée à un rôle ou au propriétaire d'une ressource ? Par quel mécanisme ?
+5. **Vérifications** : ce que le serveur contrôle avant d'agir, dans l'ordre, avec le code renvoyé en cas d'échec.
+6. **Sorties possibles** : chaque code de réponse et le contenu qui l'accompagne.
+
+<Aside type="note" title="Dans quel ordre vérifier ?">
+Dans beaucoup d'API, les vérifications suivent à peu près cet ordre : l'identité (401), le rôle (403), la forme des données (400), l'existence de la ressource (404), la propriété de la ressource (403), puis l'état et les règles du domaine (409). L'ordre peut varier d'une route à l'autre. L'idée générale : refuser tôt ce qui se vérifie sans lire la base de données.
+</Aside>
+
+#### Un exemple
+
+La consultation du menu est donnée. Elle sert de modèle pour le niveau de détail attendu.
+
+<FicheRoute route={exampleRoute} />
+
+#### À vous
+
+Concevez les autres routes. Neuf suffisent à couvrir le mandat.
+
+<AtelierRoutes client:load id="formatif-final-routes" />
+
+{/* ### Corrigé des routes
+
+Ouvrez une fiche à la fois, après avoir rédigé la vôtre. Votre découpage peut différer de celui-ci sans être moins bon : ce qui compte, c'est que chaque choix soit justifié et que les vérifications couvrent les refus observés.
+
+{routes.map((route) => <FicheRoute route={route} reveal />)} */}
+### Partie C : séquencer les appels
+
+Pour chaque scénario, décrivez la suite des appels à l'API. Une étape comprend l'acteur, la requête, le code de la réponse, puis ce qui se passe ensuite.
+
+Le premier scénario se déroule sans accroc. Les deux autres contiennent une **branche d'erreur** : un appel que le serveur refuse, et ce que fait l'application après ce refus. Ces scénarios ne reprennent pas le simulateur : ils s'appuient seulement sur vos routes.
+
+#### Scénario 1 : une commande, du menu au ramassage
+
+Camille ouvre l'application, consulte le menu, se connecte et commande un latte. Un employé prépare la commande, puis la lui remet.
+
+<SequenceAppels client:visible id="formatif-final-scenario-1" title="Scénario 1 : une commande, du menu au ramassage" answer={scenarios.nominal} />
+
+#### Scénario 2 : commander sans être connecté
+
+Alex consulte le menu et appuie sur « Commander » sans avoir ouvert de session. Il se connecte, puis recommence.
+
+<SequenceAppels client:visible id="formatif-final-scenario-2" title="Scénario 2 : commander sans être connecté" answer={scenarios.noSession} />
+
+#### Scénario 3 : un article épuisé
+
+Un employé déclare les muffins épuisés. Rose, dont l'application affiche encore l'ancien menu, en commande un. Elle choisit ensuite autre chose.
+
+<SequenceAppels client:visible id="formatif-final-scenario-3" title="Scénario 3 : un article épuisé" answer={scenarios.soldOut} />
+
+#### Scénario 4 : deux employés, une même commande
+
+Nora et Hugo voient la commande 63 arriver sur la tablette. Nora la prend ; Hugo, dont l'écran n'est pas à jour, essaie de la prendre aussi. Nora la termine. Au ramassage, Hugo se trompe en saisissant le code du client, puis recommence.
+
+<SequenceAppels client:visible id="formatif-final-scenario-4" title="Scénario 4 : deux employés, une même commande" answer={scenarios.coordination} />
+
+#### Scénario 5 : annuler, puis annuler trop tard
+
+Zoé, déjà connectée, commande un sandwich pour 12 h 30, puis l'annule aussitôt. Elle commande autre chose, sans heure de ramassage. Un employé commence la préparation, et Zoé tente encore d'annuler. Elle finit par aller chercher sa commande.
+
+<SequenceAppels client:visible id="formatif-final-scenario-5" title="Scénario 5 : annuler, puis annuler trop tard" answer={scenarios.cancellation} />
+
+## Exercice 2 : l'interface des employés
+
+Dans ce second exercice, vous programmez avec Vue.js l'interface de la tablette du bar (pour les employés). 
+Voici la version de référence : manipulez-la pour comprendre le comportement attendu, puis reproduisez-le.
+
+<TabletteEmployes client:visible />

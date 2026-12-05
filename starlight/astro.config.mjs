@@ -85,6 +85,12 @@ export default defineConfig({
                 ]
             },
             {
+                label: 'Examens',
+                items: [
+                    { label: "Formatif - Examen final", slug: 'exams/formatif-final' },
+                ]
+            },
+            {
                 label: 'Guides',
                 items: [{
                     autogenerate: { directory: 'guides' },
